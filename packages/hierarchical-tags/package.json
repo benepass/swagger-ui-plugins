@@ -57,7 +57,9 @@
     "css.escape": "^1.5.1",
     "immutable": "^4.3.7",
     "prop-types": "^15.7.2",
-    "react": "=19.3.1",
     "react-immutable-proptypes": "^2.2.0"
+  },
+  "peerDependencies": {
+    "react": ">=15.7.0"
   }
 }
