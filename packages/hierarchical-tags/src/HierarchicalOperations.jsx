@@ -1,5 +1,4 @@
 import React from "react"
-import PropTypes from "prop-types"
 import Im from "immutable"
 
 /**
@@ -8,20 +7,6 @@ import Im from "immutable"
  */
 
 export class HierarchicalOperations extends React.Component {
-
-  static propTypes = {
-    specSelectors: PropTypes.object.isRequired,
-    specActions: PropTypes.object.isRequired,
-    oas3Actions: PropTypes.object.isRequired,
-    getComponent: PropTypes.func.isRequired,
-    oas3Selectors: PropTypes.object.isRequired,
-    layoutSelectors: PropTypes.object.isRequired,
-    layoutActions: PropTypes.object.isRequired,
-    authActions: PropTypes.object.isRequired,
-    authSelectors: PropTypes.object.isRequired,
-    getConfigs: PropTypes.func.isRequired,
-    fn: PropTypes.object.isRequired
-  };
 
   render() {
     let {

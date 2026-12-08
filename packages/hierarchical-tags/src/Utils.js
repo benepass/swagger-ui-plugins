@@ -1,5 +1,4 @@
 import { sanitizeUrl as braintreeSanitizeUrl } from "@braintree/sanitize-url";
-import cssEscape from "css.escape";
 
 /**
  * This entire file is composed of pieces copied directly from swagger-ui core utils
@@ -44,7 +43,7 @@ export const createDeepLinkPath = (str) =>
     : "";
 // suitable for use in CSS classes and ids
 export const escapeDeepLinkPath = (str) =>
-  cssEscape(createDeepLinkPath(str).replace(/%20/g, "_"));
+  CSS.escape(createDeepLinkPath(str).replace(/%20/g, "_"));
 
 export function sanitizeUrl(url) {
   if (typeof url !== "string" || url === "") {

@@ -1,15 +1,10 @@
 import React from "react"
-import ImPropTypes from "react-immutable-proptypes"
 
 // for debugging this issue
 import Im, { fromJS } from "immutable"
 
 
 const Wrapper = (Ori, system) => class OperationWrapper extends React.Component {
-
-  static propTypes = {
-    operation: ImPropTypes.map.isRequired,
-  }
 
   onLoad = (ref) => {
     const { operation } = this.props
