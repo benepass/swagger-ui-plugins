@@ -1,6 +1,4 @@
 import React from "react"
-import PropTypes from "prop-types"
-import ImPropTypes from "react-immutable-proptypes"
 import Im, { fromJS } from "immutable"
 import { buildUrl, isFunc, createDeepLinkPath, escapeDeepLinkPath, sanitizeUrl } from "./Utils"
 
@@ -15,23 +13,6 @@ export class HierarchicalOperationTag extends React.Component {
   static defaultProps = {
     tagObj: Im.fromJS({}),
     tag: "",
-  }
-
-  static propTypes = {
-    tagObj: ImPropTypes.map,
-    tag: PropTypes.string,
-    childTags: PropTypes.object.isRequired,
-
-    specSelectors: PropTypes.object.isRequired,
-    oas3Selectors: PropTypes.object.isRequired,
-    layoutSelectors: PropTypes.object.isRequired,
-    layoutActions: PropTypes.object.isRequired,
-
-    getConfigs: PropTypes.func.isRequired,
-    getComponent: PropTypes.func.isRequired,
-
-    children: PropTypes.arrayOf(PropTypes.element),
-    isRoot: PropTypes.bool,
   }
 
   constructor(props) {

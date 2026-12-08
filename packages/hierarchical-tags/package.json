@@ -30,7 +30,7 @@
     "start": "npx http-server example/",
     "build": "./scripts/build.sh",
     "prepublishOnly": "npm run build -- --env production",
-    "test": "echo \"Error: run tests from root\" && exit 1"
+    "test": "node --test __tests__/*.test.js"
   },
   "bugs": {
     "url": "https://github.com/benepass/swagger-ui-plugins/issues"
@@ -48,16 +48,12 @@
     "@babel/runtime": "^7.13.9",
     "babel-loader": "^8.2.2",
     "babel-plugin-module-resolver": "^4.1.0",
-    "babel-plugin-transform-react-remove-prop-types": "^0.4.24",
     "webpack": "^4.46.0",
     "webpack-cli": "^3.3.12"
   },
   "dependencies": {
     "@braintree/sanitize-url": "^5.0.0",
-    "css.escape": "^1.5.1",
     "immutable": "^4.3.7",
-    "prop-types": "^15.7.2",
-    "react": "=15.7.0",
-    "react-immutable-proptypes": "^2.2.0"
+    "react": "=15.7.0"
   }
 }
