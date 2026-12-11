@@ -499,6 +499,22 @@ describe("swagger-ui-plugin-hierarchical-tags", () => {
       }
     });
 
+    it("loads as a browser script global using window.React without CommonJS globals", () => {
+      const bundlePath = path.join(PKG_DIR, "example", "plugin.js");
+      const code = fs.readFileSync(bundlePath, "utf8");
+      const browserGlobal = { React };
+      browserGlobal.globalThis = browserGlobal;
+      browserGlobal.window = browserGlobal;
+
+      vm.runInNewContext(code, browserGlobal, { filename: bundlePath });
+
+      assert.equal(typeof browserGlobal.HierarchicalTagsPlugin, "function");
+      const plugin = browserGlobal.HierarchicalTagsPlugin();
+      assert.equal(typeof plugin.components.HierarchicalOperations, "function");
+      assert.equal(typeof plugin.components.HierarchicalOperationTag, "function");
+      assert.equal(typeof plugin.wrapComponents.operation, "function");
+    });
+
     it("renders the full pet-store tag hierarchy identically to the webpack production baseline", () => {
       const bundlePath = fs.existsSync(path.join(PKG_DIR, "build", "index.js"))
         ? path.join(PKG_DIR, "build", "index.js")

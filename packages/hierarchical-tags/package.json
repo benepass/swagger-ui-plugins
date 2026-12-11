@@ -28,7 +28,7 @@
   },
   "scripts": {
     "start": "npx http-server example/",
-    "build": "esbuild src/index.jsx --bundle --format=cjs --platform=browser --target=es2020 --jsx=transform --minify --external:react --outfile=build/index.js && cp build/index.js example/plugin.js",
+    "build": "node build.mjs",
     "prepublishOnly": "npm run build",
     "test": "node --test __tests__/*.test.js"
   },
