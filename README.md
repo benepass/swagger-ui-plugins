@@ -58,9 +58,7 @@ A plugin's version is unrelated to its Swagger UI compatibility: compatible vers
 
 ## Built With
 
-* [Lerna](https://lernajs.io) - a tool for managing JavaScript projects with multiple packages
-* [Babel](https://babeljs.io) - a JavaScript compiler
-* [Cypress](https://www.cypress.io) - fast, easy & reliable testing for anything that runs in a browser
+* [esbuild](https://esbuild.github.io) - an extremely fast JavaScript bundler
 
 ## License
 

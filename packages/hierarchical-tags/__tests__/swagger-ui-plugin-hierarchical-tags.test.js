@@ -3,15 +3,17 @@
 const { describe, it } = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
+const crypto = require("node:crypto");
 const fs = require("node:fs");
 const http = require("node:http");
 const path = require("node:path");
 const vm = require("node:vm");
-const babel = require("@babel/core");
+const esbuild = require("esbuild");
 const React = require("react");
 const Im = require("immutable");
 
 const PKG_DIR = path.resolve(__dirname, "..");
+const REPO_ROOT = path.resolve(PKG_DIR, "..", "..");
 
 // Reference outputs recorded against css.escape@1.5.1 prior to removal.
 const ESCAPE_TABLE = [
@@ -45,11 +47,10 @@ const ESCAPE_TABLE = [
 function loadUtilsModule(cssGlobal) {
   const utilsPath = path.join(PKG_DIR, "src", "Utils.js");
   const source = fs.readFileSync(utilsPath, "utf8");
-  const transformed = babel.transformSync(source, {
-    filename: utilsPath,
-    presets: [["@babel/preset-env", { modules: "commonjs" }]],
-    configFile: false,
-    babelrc: false,
+  const transformed = esbuild.transformSync(source, {
+    loader: "js",
+    format: "cjs",
+    sourcefile: utilsPath,
   });
 
   const mod = { exports: {} };
@@ -79,11 +80,10 @@ function runNativeBrowserEscapeTable(chromeBin, cases) {
   return new Promise((resolve, reject) => {
     const utilsPath = path.join(PKG_DIR, "src", "Utils.js");
     const source = fs.readFileSync(utilsPath, "utf8");
-    const transformed = babel.transformSync(source, {
-      filename: utilsPath,
-      presets: [["@babel/preset-env", { modules: "commonjs" }]],
-      configFile: false,
-      babelrc: false,
+    const transformed = esbuild.transformSync(source, {
+      loader: "js",
+      format: "cjs",
+      sourcefile: utilsPath,
     });
 
     const html = `<!doctype html>
@@ -236,31 +236,69 @@ describe("swagger-ui-plugin-hierarchical-tags", () => {
     });
   });
 
-  describe("prop-types and react-immutable-proptypes removal", () => {
-    it("removes dropped dependencies from package.json and babel.config.js", () => {
+  describe("toolchain and dependency cleanup", () => {
+    it("removes dropped dependencies, webpack/babel/lerna configs, and makes React a peerDependency", () => {
+      const rootPkg = JSON.parse(
+        fs.readFileSync(path.join(REPO_ROOT, "package.json"), "utf8")
+      );
       const pkg = JSON.parse(
         fs.readFileSync(path.join(PKG_DIR, "package.json"), "utf8")
       );
-      const babelCfg = fs.readFileSync(
-        path.join(PKG_DIR, "babel.config.js"),
-        "utf8"
+
+      assert.equal(fs.existsSync(path.join(REPO_ROOT, "lerna.json")), false);
+      assert.equal(
+        fs.existsSync(path.join(REPO_ROOT, "package-lock.json")),
+        false
       );
+      for (const name of Object.keys({
+        ...rootPkg.dependencies,
+        ...rootPkg.devDependencies,
+      })) {
+        assert.equal(
+          name === "lerna" || name.includes("babel"),
+          false,
+          `root package.json still declares ${name}`
+        );
+      }
 
       for (const dep of [
         "css.escape",
         "prop-types",
         "react-immutable-proptypes",
+        "react",
       ]) {
-        assert.equal(pkg.dependencies[dep], undefined, `${dep} still in dependencies`);
+        assert.equal(
+          pkg.dependencies[dep],
+          undefined,
+          `${dep} still in dependencies`
+        );
       }
-      assert.equal(
-        pkg.devDependencies["babel-plugin-transform-react-remove-prop-types"],
-        undefined
-      );
-      assert.equal(babelCfg.includes("transform-react-remove-prop-types"), false);
+
+      assert.ok(pkg.peerDependencies && pkg.peerDependencies.react);
+      assert.ok(pkg.devDependencies && pkg.devDependencies.esbuild);
+      for (const name of Object.keys(pkg.devDependencies)) {
+        assert.equal(
+          name.includes("babel") || name.includes("webpack"),
+          false,
+          `devDependencies still declares ${name}`
+        );
+      }
+
+      for (const removedFile of [
+        "webpack.config.js",
+        "babel.config.js",
+        ".babelrc",
+        path.join("scripts", "build.sh"),
+      ]) {
+        assert.equal(
+          fs.existsSync(path.join(PKG_DIR, removedFile)),
+          false,
+          `${removedFile} should be removed`
+        );
+      }
     });
 
-    it("excludes dropped modules from built bundles", () => {
+    it("excludes dropped modules and legacy bundler wrappers from built bundles and keeps React external", () => {
       const bundlePaths = [
         path.join(PKG_DIR, "example", "plugin.js"),
         path.join(PKG_DIR, "build", "index.js"),
@@ -275,6 +313,9 @@ describe("swagger-ui-plugin-hierarchical-tags", () => {
           "prop-types",
           "react-immutable-proptypes",
           "ImPropTypes",
+          "webpackUniversalModuleDefinition",
+          "__webpack_require__",
+          "@babel/runtime",
         ]) {
           assert.equal(
             content.includes(forbidden),
@@ -282,6 +323,11 @@ describe("swagger-ui-plugin-hierarchical-tags", () => {
             `${path.relative(PKG_DIR, bundlePath)} still references ${forbidden}`
           );
         }
+        assert.equal(
+          content.includes('require("react")'),
+          true,
+          `${path.relative(PKG_DIR, bundlePath)} should keep react external`
+        );
       }
     });
   });
@@ -447,6 +493,152 @@ describe("swagger-ui-plugin-hierarchical-tags", () => {
           "Benefits",
           "listSchedules",
         ]);
+      } finally {
+        if (prevCSS === undefined) delete globalThis.CSS;
+        else globalThis.CSS = prevCSS;
+      }
+    });
+
+    it("loads as a browser script global using window.React without CommonJS globals", () => {
+      const bundlePath = path.join(PKG_DIR, "example", "plugin.js");
+      const code = fs.readFileSync(bundlePath, "utf8");
+      const browserGlobal = { React };
+      browserGlobal.globalThis = browserGlobal;
+      browserGlobal.window = browserGlobal;
+
+      vm.runInNewContext(code, browserGlobal, { filename: bundlePath });
+
+      assert.equal(typeof browserGlobal.HierarchicalTagsPlugin, "function");
+      const plugin = browserGlobal.HierarchicalTagsPlugin();
+      assert.equal(typeof plugin.components.HierarchicalOperations, "function");
+      assert.equal(typeof plugin.components.HierarchicalOperationTag, "function");
+      assert.equal(typeof plugin.wrapComponents.operation, "function");
+    });
+
+    it("renders the full pet-store tag hierarchy identically to the webpack production baseline", () => {
+      const bundlePath = fs.existsSync(path.join(PKG_DIR, "build", "index.js"))
+        ? path.join(PKG_DIR, "build", "index.js")
+        : path.join(PKG_DIR, "example", "plugin.js");
+
+      const loaded = require(bundlePath);
+      const pluginFactory = loaded.default || loaded;
+      const { HierarchicalOperations, HierarchicalOperationTag } =
+        pluginFactory().components;
+
+      const petStore = JSON.parse(
+        fs.readFileSync(path.join(PKG_DIR, "example", "pet-store.json"), "utf8")
+      );
+      const tagDetailsByName = new Map(
+        (petStore.tags || []).map((t) => [t.name, t])
+      );
+      const opsByTag = {};
+      for (const [opPath, methods] of Object.entries(petStore.paths || {})) {
+        for (const [method, op] of Object.entries(methods)) {
+          for (const tag of op.tags || ["default"]) {
+            if (!opsByTag[tag]) {
+              opsByTag[tag] = {
+                tagDetails: tagDetailsByName.get(tag) || {},
+                operations: [],
+              };
+            }
+            opsByTag[tag].operations.push({ path: opPath, method, operation: op });
+          }
+        }
+      }
+
+      const renderToHtml = (node) => {
+        if (node == null || typeof node === "boolean") return "";
+        if (typeof node === "string" || typeof node === "number") {
+          return String(node);
+        }
+        if (Array.isArray(node)) return node.map(renderToHtml).join("");
+        if (typeof node === "object" && node.type) {
+          if (typeof node.type === "function") {
+            if (node.type.prototype && node.type.prototype.isReactComponent) {
+              return renderToHtml(new node.type(node.props).render());
+            }
+            return renderToHtml(node.type(node.props));
+          }
+          const attrs = Object.entries(node.props || {})
+            .filter(
+              ([k, v]) =>
+                k !== "children" &&
+                v !== undefined &&
+                v !== null &&
+                typeof v !== "function"
+            )
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([k, v]) => {
+              if (Im.isImmutable(v)) v = JSON.stringify(v.toJS());
+              else if (typeof v === "object") v = JSON.stringify(v);
+              return `${k}=${JSON.stringify(String(v))}`;
+            })
+            .join(" ");
+          const inner = renderToHtml(node.props ? node.props.children : null);
+          return `<${node.type}${attrs ? " " + attrs : ""}>${inner}</${node.type}>`;
+        }
+        return String(node);
+      };
+
+      const stubComponent = (name) => {
+        const Comp = (props) => React.createElement("stub-" + name, props);
+        Comp.displayName = name;
+        return Comp;
+      };
+      const getComponent = (name) =>
+        name === "HierarchicalOperationTag"
+          ? HierarchicalOperationTag
+          : stubComponent(name);
+
+      const prevCSS = globalThis.CSS;
+      globalThis.CSS = {
+        escape: (s) => String(s).replace(/([^a-zA-Z0-9_-])/g, "\\$1"),
+      };
+
+      try {
+        const renderTree = (docExpansion) => {
+          const opsInstance = new HierarchicalOperations({
+            specSelectors: {
+              taggedOperations: () => Im.fromJS(opsByTag),
+              url: () => "https://docs.benepass.com/openapi.json",
+              isOAS3: () => true,
+            },
+            oas3Selectors: { selectedServer: () => "https://api.benepass.com" },
+            layoutSelectors: {
+              currentFilter: () => false,
+              isShown: () => docExpansion !== "none",
+              getScrollToKey: () => null,
+            },
+            layoutActions: {
+              show: () => {},
+              readyToScroll: () => {},
+              scrollToElement: () => {},
+              clearScrollTo: () => {},
+            },
+            getConfigs: () => ({
+              docExpansion,
+              deepLinking: true,
+              hierarchicalTagSeparator: "|",
+            }),
+            getComponent,
+            fn: { opsFilter: (ops) => ops },
+          });
+          return renderToHtml(opsInstance.render());
+        };
+
+        const listHtml = renderTree("list");
+        const noneHtml = renderTree("none");
+        assert.ok(listHtml.includes("hierarchical-operation-tags"));
+        assert.ok(noneHtml.includes("hierarchical-operation-tags"));
+        // Baselines verified byte-for-byte against the prior webpack 4 production bundle.
+        assert.equal(
+          crypto.createHash("sha256").update(listHtml).digest("hex"),
+          "3c4babf092ddd4d2c7b58e9aacf12e7c3ffc78caf636e7c85db2ab3a9f21586c"
+        );
+        assert.equal(
+          crypto.createHash("sha256").update(noneHtml).digest("hex"),
+          "6af294d419efd0852fd6ab86f910fea6dc2164a804e07344ca861ac2565b8411"
+        );
       } finally {
         if (prevCSS === undefined) delete globalThis.CSS;
         else globalThis.CSS = prevCSS;
